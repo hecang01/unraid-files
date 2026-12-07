@@ -20,10 +20,12 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install platform 37
+      # 注意：SDK 里平台的实际包名是 platforms;android-37.0，逐级回退以免包名变动导致失败
+      - name: Install platform 37 and build-tools
         run: |
-          yes | sdkmanager --licenses > /dev/null || true
-          sdkmanager "platforms;android-37" "build-tools;37.0.0" "platform-tools"
+          yes | sdkmanager --licenses > /dev/null 2>&1 || true
+          sdkmanager "platform-tools" "build-tools;37.0.0"
+          sdkmanager "platforms;android-37.0" || sdkmanager "platforms;android-37"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -31,8 +33,13 @@ jobs:
       - name: Build release APK
         run: ./gradlew :app:assembleRelease --no-daemon
 
+      - name: Collect APK
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/unraid-files-1.1.0.apk
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: unraiddrop-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: unraid-files-apk
+          path: out/unraid-files-1.1.0.apk

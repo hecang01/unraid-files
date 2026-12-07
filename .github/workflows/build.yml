@@ -30,16 +30,19 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      - name: Unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
       - name: Build release APK
         run: ./gradlew :app:assembleRelease --no-daemon
 
       - name: Collect APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/unraid-files-1.1.0.apk
+          cp app/build/outputs/apk/release/app-release.apk out/unraid-files-1.1.1.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: unraid-files-apk
-          path: out/unraid-files-1.1.0.apk
+          path: out/unraid-files-1.1.1.apk

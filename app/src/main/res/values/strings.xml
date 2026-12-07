@@ -45,6 +45,7 @@
     <string name="settings_need_server">请先填写服务器地址</string>
     <string name="settings_testing">正在测试…</string>
     <string name="settings_test_ok">连接成功，目录内 %1$d 项</string>
+    <string name="settings_test_empty">连接成功，但该目录返回 0 项：可能确实是空目录，或「远程根目录」指向了文件。请核对 Alist 里的挂载路径。</string>
 
     <string name="share_preparing">正在准备文件…</string>
     <string name="share_preparing_progress">正在准备 %1$d/%2$d</string>

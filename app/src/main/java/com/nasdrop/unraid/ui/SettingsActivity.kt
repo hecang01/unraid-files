@@ -96,7 +96,11 @@ class SettingsActivity : AppCompatActivity() {
             }
             binding.test.isEnabled = true
             result.onSuccess { entries ->
-                binding.testResult.text = getString(R.string.settings_test_ok, entries.size)
+                binding.testResult.text = if (entries.isEmpty()) {
+                    getString(R.string.settings_test_empty)
+                } else {
+                    getString(R.string.settings_test_ok, entries.size)
+                }
             }.onFailure { error ->
                 binding.testResult.text = error.friendly()
             }

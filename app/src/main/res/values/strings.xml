@@ -65,7 +65,7 @@
     <string name="deleted">已删除</string>
     <string name="renamed">已重命名</string>
     <string name="created">已创建</string>
-    <string name="downloaded">已保存到「下载/Unraid快传」</string>
+    <string name="downloaded">已保存到「下载/UnraidFiles」</string>
     <string name="download_failed">下载失败：%1$s</string>
     <string name="no_app_to_open">没有可打开此文件的应用</string>
     <string name="upload_started">已加入上传队列</string>

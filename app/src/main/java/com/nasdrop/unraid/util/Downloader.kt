@@ -15,7 +15,7 @@ import java.io.File
  */
 object Downloader {
 
-    private const val FOLDER = "Unraid快传"
+    private const val FOLDER = "UnraidFiles"
 
     fun download(context: Context, client: WebDavClient, remotePath: String, name: String): Uri {
         client.open(remotePath).use { response ->

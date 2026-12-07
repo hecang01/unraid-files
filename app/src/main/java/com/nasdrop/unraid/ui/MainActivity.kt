@@ -70,7 +70,11 @@ class MainActivity : AppCompatActivity() {
         currentPath = DavPath.join(Prefs.load(this).uploadDir)
 
         onBackPressedDispatcher.addCallback(this) {
-            if (currentPath.isNotEmpty()) navigate(DavPath.parent(currentPath)) else finish()
+            when {
+                adapter.inSelectionMode -> exitSelection()
+                currentPath.isNotEmpty() -> navigate(DavPath.parent(currentPath))
+                else -> finish()
+            }
         }
 
         askNotificationPermission()
@@ -115,8 +119,22 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ 菜单
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(R.menu.menu_main, menu)
+        menuInflater.inflate(
+            if (adapter.inSelectionMode) R.menu.menu_selection else R.menu.menu_main,
+            menu
+        )
         return true
+    }
+
+    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
+        if (adapter.inSelectionMode) {
+            val count = adapter.selectedCount
+            menu.findItem(R.id.action_rename_selected)?.isEnabled = count == 1
+            menu.findItem(R.id.action_forward_selected)?.isEnabled = count > 0
+            menu.findItem(R.id.action_delete_selected)?.isEnabled = count > 0
+            menu.findItem(R.id.action_download_selected)?.isEnabled = count > 0
+        }
+        return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
@@ -135,16 +153,42 @@ class MainActivity : AppCompatActivity() {
         R.id.action_set_upload_dir -> {
             Prefs.updateUploadDir(this, DavPath.join(currentPath))
             snack(getString(R.string.upload_dir_updated, DavPath.display(currentPath)))
+            updateChrome()
             true
         }
         R.id.action_settings -> {
             startActivity(Intent(this, SettingsActivity::class.java))
             true
         }
+        R.id.action_select_all -> {
+            adapter.selectAll()
+            updateChrome()
+            true
+        }
+        R.id.action_forward_selected -> {
+            forwardSelection()
+            true
+        }
+        R.id.action_download_selected -> {
+            downloadSelection()
+            true
+        }
+        R.id.action_delete_selected -> {
+            deleteSelection()
+            true
+        }
+        R.id.action_rename_selected -> {
+            renameSelection()
+            true
+        }
         else -> super.onOptionsItemSelected(item)
     }
 
     override fun onSupportNavigateUp(): Boolean {
+        if (adapter.inSelectionMode) {
+            exitSelection()
+            return true
+        }
         if (currentPath.isNotEmpty()) {
             navigate(DavPath.parent(currentPath))
             return true
@@ -155,14 +199,37 @@ class MainActivity : AppCompatActivity() {
     // ------------------------------------------------------------------ 浏览
 
     private fun navigate(path: String) {
+        adapter.clearSelection()
         currentPath = DavPath.join(path)
         updateChrome()
         reload()
     }
 
     private fun updateChrome() {
+        val selecting = adapter.inSelectionMode
+
         binding.toolbar.subtitle = DavPath.display(currentPath)
-        supportActionBar?.setDisplayHomeAsUpEnabled(currentPath.isNotEmpty())
+        supportActionBar?.title =
+            if (selecting) getString(R.string.selected_count, adapter.selectedCount)
+            else getString(R.string.app_name)
+
+        // 多选时左上角是关闭，浏览时是返回，根目录时隐藏
+        binding.toolbar.setNavigationIcon(
+            when {
+                selecting -> R.drawable.ic_close
+                currentPath.isNotEmpty() -> R.drawable.ic_back
+                else -> 0
+            }
+        )
+
+        binding.fab.isVisible = !selecting
+        binding.fabNewFolder.isVisible = !selecting
+        invalidateOptionsMenu()
+    }
+
+    private fun exitSelection() {
+        adapter.clearSelection()
+        updateChrome()
     }
 
     private fun reload() {
@@ -184,6 +251,7 @@ class MainActivity : AppCompatActivity() {
             binding.refresh.isRefreshing = false
             result.onSuccess { entries ->
                 adapter.submit(entries)
+                updateChrome()
                 if (entries.isEmpty()) showEmpty(getString(R.string.empty_dir)) else showList()
             }.onFailure { error ->
                 showEmpty(getString(R.string.loading_failed, error.friendly()))
@@ -193,6 +261,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showEmpty(message: String) {
         adapter.submit(emptyList())
+        updateChrome()
         binding.emptyText.text = message
         binding.emptyView.isVisible = true
     }
@@ -202,40 +271,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onEntryClick(entry: DavEntry) {
+        if (adapter.inSelectionMode) {
+            adapter.toggleSelection(entry.path)
+            updateChrome()
+            return
+        }
         if (entry.isDirectory) navigate(entry.path) else downloadFile(entry)
     }
 
+    /** 长按进入多选；已在多选态时则切换该项。 */
     private fun onEntryLongClick(entry: DavEntry) {
-        if (entry.isDirectory) {
-            MaterialAlertDialogBuilder(this)
-                .setTitle(entry.name)
-                .setItems(
-                    arrayOf(getString(R.string.action_rename), getString(R.string.action_delete))
-                ) { _, index ->
-                    if (index == 0) renameItem(entry) else confirmDelete(entry)
-                }
-                .show()
-            return
+        if (adapter.inSelectionMode) {
+            adapter.toggleSelection(entry.path)
+        } else {
+            adapter.beginSelection(entry.path)
         }
-
-        MaterialAlertDialogBuilder(this)
-            .setTitle(entry.name)
-            .setItems(
-                arrayOf(
-                    getString(R.string.action_forward),
-                    getString(R.string.action_download),
-                    getString(R.string.action_rename),
-                    getString(R.string.action_delete)
-                )
-            ) { _, index ->
-                when (index) {
-                    0 -> shareItem(entry)
-                    1 -> downloadFile(entry)
-                    2 -> renameItem(entry)
-                    else -> confirmDelete(entry)
-                }
-            }
-            .show()
+        updateChrome()
     }
 
     // ------------------------------------------------------------------ 下载
@@ -275,12 +326,21 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ 转发
 
+    private fun forwardSelection() {
+        val entries = adapter.selectedEntries().filter { !it.isDirectory }
+        if (entries.isEmpty()) {
+            snack(getString(R.string.batch_nothing_selected))
+            return
+        }
+        forwardEntries(entries)
+    }
+
     /**
      * 转发到微信 / QQ / 飞书等：远程文件必须先落到本地并授予读权限。
      * 微信一类应用既不接受 http(s) 直链，也不接受无法重复读取的 URI，
-     * 因此这里下载到 cache/share 再走 FileProvider + ACTION_SEND。
+     * 因此这里下载到 cache/share 再走 FileProvider + ACTION_SEND(_MULTIPLE)。
      */
-    private fun shareItem(entry: DavEntry) {
+    private fun forwardEntries(entries: List<DavEntry>) {
         lifecycleScope.launch {
             binding.progress.isVisible = true
             snack(getString(R.string.forward_preparing))
@@ -288,26 +348,40 @@ class MainActivity : AppCompatActivity() {
                 withContext(Dispatchers.IO) {
                     val client = DavRepo.client(this@MainActivity)
                     val dir = File(cacheDir, "share").apply { mkdirs() }
-                    val file = File(dir, "${System.currentTimeMillis()}_${Ingest.sanitize(entry.name)}")
-                    client.open(DavRepo.absolute(this@MainActivity, entry.path)).use { response ->
-                        val body = response.body ?: error("服务器返回空内容")
-                        file.outputStream().use { output ->
-                            body.byteStream().use { it.copyTo(output, 64 * 1024) }
+                    val stamp = System.currentTimeMillis()
+                    entries.mapIndexed { index, entry ->
+                        val file = File(dir, "${stamp}_${index}_${Ingest.sanitize(entry.name)}")
+                        client.open(DavRepo.absolute(this@MainActivity, entry.path)).use { response ->
+                            val body = response.body ?: error("服务器返回空内容")
+                            file.outputStream().use { output ->
+                                body.byteStream().use { it.copyTo(output, 64 * 1024) }
+                            }
                         }
+                        file
                     }
-                    file
                 }
             }
             binding.progress.isVisible = false
 
-            result.onSuccess { file ->
-                val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
-                val mime = contentResolver.getType(uri) ?: entry.mimeType ?: "*/*"
-                val send = Intent(Intent.ACTION_SEND).apply {
-                    type = mime
-                    putExtra(Intent.EXTRA_STREAM, uri)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            result.onSuccess { files ->
+                val uris = ArrayList(
+                    files.map {
+                        FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", it)
+                    }
+                )
+                val mime = commonMimeType(entries)
+                val send = if (uris.size == 1) {
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = mime
+                        putExtra(Intent.EXTRA_STREAM, uris[0])
+                    }
+                } else {
+                    Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                        type = mime
+                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                    }
                 }
+                send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 val chooser = Intent.createChooser(send, getString(R.string.action_forward))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 runCatching { startActivity(chooser) }
@@ -315,6 +389,88 @@ class MainActivity : AppCompatActivity() {
             }.onFailure {
                 snack(getString(R.string.download_failed, it.friendly()))
             }
+        }
+    }
+
+    /** 多选转发时尽量给出一致的 MIME，类型混杂则退回通配类型。 */
+    private fun commonMimeType(entries: List<DavEntry>): String {
+        val types = entries.map { it.mimeType ?: "*/*" }.distinct()
+        return if (types.size == 1) types.first() else "*/*"
+    }
+
+    // ------------------------------------------------------------------ 批量操作
+
+    private fun downloadSelection() {
+        val entries = adapter.selectedEntries().filter { !it.isDirectory }
+        if (entries.isEmpty()) {
+            snack(getString(R.string.batch_nothing_selected))
+            return
+        }
+        lifecycleScope.launch {
+            binding.progress.isVisible = true
+            var success = 0
+            var failure = 0
+            withContext(Dispatchers.IO) {
+                val client = DavRepo.client(this@MainActivity)
+                entries.forEach { entry ->
+                    runCatching {
+                        Downloader.download(
+                            this@MainActivity,
+                            client,
+                            DavRepo.absolute(this@MainActivity, entry.path),
+                            entry.name
+                        )
+                    }.onSuccess { success++ }.onFailure { failure++ }
+                }
+            }
+            binding.progress.isVisible = false
+            exitSelection()
+            snack(getString(R.string.download_batch_done, success, failure))
+        }
+    }
+
+    private fun deleteSelection() {
+        val entries = adapter.selectedEntries()
+        if (entries.isEmpty()) {
+            snack(getString(R.string.batch_nothing_selected))
+            return
+        }
+        MaterialAlertDialogBuilder(this)
+            .setMessage(getString(R.string.confirm_delete_multi, entries.size))
+            .setNegativeButton(R.string.action_cancel, null)
+            .setPositiveButton(R.string.action_delete) { _, _ -> performDelete(entries) }
+            .show()
+    }
+
+    private fun performDelete(entries: List<DavEntry>) {
+        lifecycleScope.launch {
+            binding.progress.isVisible = true
+            var success = 0
+            var failure = 0
+            withContext(Dispatchers.IO) {
+                val client = DavRepo.client(this@MainActivity)
+                entries.forEach { entry ->
+                    runCatching { client.delete(DavRepo.absolute(this@MainActivity, entry.path)) }
+                        .onSuccess { success++ }
+                        .onFailure { failure++ }
+                }
+            }
+            binding.progress.isVisible = false
+            exitSelection()
+            snack(
+                if (failure == 0) getString(R.string.deleted)
+                else getString(R.string.delete_partial, success, failure)
+            )
+            reload()
+        }
+    }
+
+    private fun renameSelection() {
+        val entries = adapter.selectedEntries()
+        when {
+            entries.isEmpty() -> snack(getString(R.string.batch_nothing_selected))
+            entries.size > 1 -> snack(getString(R.string.rename_needs_single))
+            else -> renameItem(entries.first())
         }
     }
 
@@ -376,33 +532,11 @@ class MainActivity : AppCompatActivity() {
                 binding.progress.isVisible = false
                 result.onSuccess {
                     snack(getString(R.string.renamed))
+                    exitSelection()
                     reload()
                 }.onFailure { snack(it.friendly()) }
             }
         }
-    }
-
-    private fun confirmDelete(entry: DavEntry) {
-        MaterialAlertDialogBuilder(this)
-            .setMessage(getString(R.string.confirm_delete, entry.name))
-            .setNegativeButton(R.string.action_cancel, null)
-            .setPositiveButton(R.string.action_delete) { _, _ ->
-                lifecycleScope.launch {
-                    binding.progress.isVisible = true
-                    val result = runCatching {
-                        withContext(Dispatchers.IO) {
-                            DavRepo.client(this@MainActivity)
-                                .delete(DavRepo.absolute(this@MainActivity, entry.path))
-                        }
-                    }
-                    binding.progress.isVisible = false
-                    result.onSuccess {
-                        snack(getString(R.string.deleted))
-                        reload()
-                    }.onFailure { snack(it.friendly()) }
-                }
-            }
-            .show()
     }
 
     private fun inputDialog(title: String, initial: String, onConfirm: (String) -> Unit) {

@@ -15,4 +15,10 @@
         <item name="android:backgroundDimEnabled">true</item>
     </style>
 
+    <!-- 右下角按钮改为方角，配合 elevation=0 去掉阴影 -->
+    <style name="ShapeAppearance.UnraidDrop.Square" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">0dp</item>
+    </style>
+
 </resources>

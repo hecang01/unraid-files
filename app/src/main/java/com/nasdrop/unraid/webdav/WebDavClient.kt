@@ -181,7 +181,7 @@ class WebDavClient(
                 val original = chain.request()
                 val request = original.newBuilder()
                     .header("Authorization", Credentials.basic(username, password, Charsets.UTF_8))
-                    .header("User-Agent", "UnraidFiles/1.2.0 (Android)")
+                    .header("User-Agent", "UnraidFiles/1.3.0 (Android)")
                     .build()
                 chain.proceed(request)
             }

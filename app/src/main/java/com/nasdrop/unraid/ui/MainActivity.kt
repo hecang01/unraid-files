@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -34,6 +35,7 @@ import com.nasdrop.unraid.webdav.DavRepo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 class MainActivity : AppCompatActivity() {
 
@@ -62,16 +64,46 @@ class MainActivity : AppCompatActivity() {
         binding.list.adapter = adapter
         binding.refresh.setOnRefreshListener { reload() }
         binding.fab.setOnClickListener { pickFiles.launch(arrayOf("*/*")) }
+        binding.fabNewFolder.setOnClickListener { createFolder() }
+
+        // 启动默认落在「默认转发保存目录」，根目录由工具栏按钮进入
+        currentPath = DavPath.join(Prefs.load(this).uploadDir)
 
         onBackPressedDispatcher.addCallback(this) {
             if (currentPath.isNotEmpty()) navigate(DavPath.parent(currentPath)) else finish()
         }
 
         askNotificationPermission()
-        reload()
+        ensureInitialDirectory()
 
         if (!Prefs.load(this).configured) {
             startActivity(Intent(this, SettingsActivity::class.java))
+        }
+    }
+
+    /**
+     * 首次进入默认转发目录时该目录可能还不存在（只有上传时才创建），
+     * 这里先逐级补齐，避免一打开就报「路径不存在」。
+     */
+    private fun ensureInitialDirectory() {
+        val config = Prefs.load(this)
+        if (!config.configured || currentPath.isEmpty()) {
+            reload()
+            return
+        }
+        lifecycleScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    val client = DavRepo.client(this@MainActivity)
+                    var partial = ""
+                    for (segment in DavPath.segments(currentPath)) {
+                        partial = DavPath.join(partial, segment)
+                        val remote = DavRepo.absolute(this@MainActivity, partial)
+                        if (client.stat(remote) == null) client.mkcol(remote)
+                    }
+                }
+            }
+            reload()
         }
     }
 
@@ -88,8 +120,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
-        R.id.action_new_folder -> {
-            createFolder()
+        R.id.action_root -> {
+            navigate("")
+            true
+        }
+        R.id.action_default_dir -> {
+            navigate(DavPath.join(Prefs.load(this).uploadDir))
             true
         }
         R.id.action_refresh -> {
@@ -170,23 +206,32 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onEntryLongClick(entry: DavEntry) {
-        val actions = if (entry.isDirectory) {
-            arrayOf(getString(R.string.action_rename), getString(R.string.action_delete))
-        } else {
-            arrayOf(
-                getString(R.string.action_download),
-                getString(R.string.action_rename),
-                getString(R.string.action_delete)
-            )
+        if (entry.isDirectory) {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(entry.name)
+                .setItems(
+                    arrayOf(getString(R.string.action_rename), getString(R.string.action_delete))
+                ) { _, index ->
+                    if (index == 0) renameItem(entry) else confirmDelete(entry)
+                }
+                .show()
+            return
         }
+
         MaterialAlertDialogBuilder(this)
             .setTitle(entry.name)
-            .setItems(actions) { _, index ->
-                when {
-                    entry.isDirectory && index == 0 -> renameItem(entry)
-                    entry.isDirectory -> confirmDelete(entry)
-                    index == 0 -> downloadFile(entry)
-                    index == 1 -> renameItem(entry)
+            .setItems(
+                arrayOf(
+                    getString(R.string.action_forward),
+                    getString(R.string.action_download),
+                    getString(R.string.action_rename),
+                    getString(R.string.action_delete)
+                )
+            ) { _, index ->
+                when (index) {
+                    0 -> shareItem(entry)
+                    1 -> downloadFile(entry)
+                    2 -> renameItem(entry)
                     else -> confirmDelete(entry)
                 }
             }
@@ -226,6 +271,51 @@ class MainActivity : AppCompatActivity() {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         runCatching { startActivity(intent) }
             .onFailure { snack(getString(R.string.no_app_to_open)) }
+    }
+
+    // ------------------------------------------------------------------ 转发
+
+    /**
+     * 转发到微信 / QQ / 飞书等：远程文件必须先落到本地并授予读权限。
+     * 微信一类应用既不接受 http(s) 直链，也不接受无法重复读取的 URI，
+     * 因此这里下载到 cache/share 再走 FileProvider + ACTION_SEND。
+     */
+    private fun shareItem(entry: DavEntry) {
+        lifecycleScope.launch {
+            binding.progress.isVisible = true
+            snack(getString(R.string.forward_preparing))
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    val client = DavRepo.client(this@MainActivity)
+                    val dir = File(cacheDir, "share").apply { mkdirs() }
+                    val file = File(dir, "${System.currentTimeMillis()}_${Ingest.sanitize(entry.name)}")
+                    client.open(DavRepo.absolute(this@MainActivity, entry.path)).use { response ->
+                        val body = response.body ?: error("服务器返回空内容")
+                        file.outputStream().use { output ->
+                            body.byteStream().use { it.copyTo(output, 64 * 1024) }
+                        }
+                    }
+                    file
+                }
+            }
+            binding.progress.isVisible = false
+
+            result.onSuccess { file ->
+                val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", file)
+                val mime = contentResolver.getType(uri) ?: entry.mimeType ?: "*/*"
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = mime
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = Intent.createChooser(send, getString(R.string.action_forward))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                runCatching { startActivity(chooser) }
+                    .onFailure { snack(getString(R.string.no_app_to_open)) }
+            }.onFailure {
+                snack(getString(R.string.download_failed, it.friendly()))
+            }
+        }
     }
 
     // ------------------------------------------------------------------ 上传

@@ -4,6 +4,10 @@
 
     <string name="settings_title">设置</string>
     <string name="menu_new_folder">新建文件夹</string>
+    <string name="action_root">根目录</string>
+    <string name="action_default_dir">默认转发目录</string>
+    <string name="action_forward">转发到…</string>
+    <string name="forward_preparing">正在准备转发…</string>
     <string name="menu_refresh">刷新</string>
     <string name="menu_settings">设置</string>
     <string name="menu_upload">上传文件</string>

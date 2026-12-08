@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.core.app.ServiceCompat
 import com.nasdrop.unraid.R
 import com.nasdrop.unraid.data.Prefs
+import com.nasdrop.unraid.util.Mime
 import com.nasdrop.unraid.util.UploadLog
 import com.nasdrop.unraid.util.friendly
 import com.nasdrop.unraid.webdav.DavException
@@ -23,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -108,7 +110,7 @@ class UploadService : Service() {
                     val remotePath = DavPath.join(targetDir, finalName)
                     client.put(
                         remotePath,
-                        ProgressRequestBody(file) { sent, total ->
+                        ProgressRequestBody(file, Mime.of(finalName).toMediaType()) { sent, total ->
                             notify(index, paths.size, finalName, sent, total, false)
                         }
                     )

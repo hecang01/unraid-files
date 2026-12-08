@@ -131,10 +131,22 @@ class WebDavClient(
         }
     }
 
-    /** 把服务端返回的错误正文截一段带上，Alist 会在这里写明拒绝原因。 */
+    /**
+     * 把服务端返回的错误正文截一段带上。
+     * 若返回的是 HTML（典型是存储后端/反代的错误页，而非 WebDAV 响应），只取标题，
+     * 否则整页 HTML 塞进提示里既难读也掩盖了真正的原因。
+     */
     private fun errorDetail(response: Response): String = runCatching {
         val body = response.body?.string()?.trim().orEmpty()
-        if (body.isEmpty()) "" else "：" + body.take(200).replace('\n', ' ')
+        if (body.isEmpty()) return ""
+
+        if (body.startsWith("<") || body.contains("<html", ignoreCase = true)) {
+            val title = Regex("<title[^>]*>(.*?)</title>", RegexOption.DOT_MATCHES_ALL)
+                .find(body)?.groupValues?.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")
+            val hint = if (title.isNullOrEmpty()) "HTML 错误页" else "HTML 错误页：$title"
+            return "：$hint。该请求已通过身份认证，说明是该路径背后的存储拒绝了写入（只读挂载 / 网盘无写权限 / WebDAV 策略为「重定向」）"
+        }
+        "：" + body.take(200).replace('\n', ' ')
     }.getOrDefault("")
 
     /** 下载，调用方负责关闭 Response。 */
@@ -187,7 +199,7 @@ class WebDavClient(
                 val original = chain.request()
                 val request = original.newBuilder()
                     .header("Authorization", Credentials.basic(username, password, Charsets.UTF_8))
-                    .header("User-Agent", "UnraidFiles/1.4.1 (Android)")
+                    .header("User-Agent", "UnraidFiles/1.4.2 (Android)")
                     .build()
                 chain.proceed(request)
             }

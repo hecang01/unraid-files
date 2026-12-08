@@ -49,8 +49,9 @@ object Fmt {
 fun Throwable.friendly(): String = when (this) {
     is DavException -> when (code) {
         401 -> "认证失败，请检查用户名与密码"
+        403 -> "服务器拒绝写入（403）：该 Alist 存储可能是只读，或此账号没有该目录的上传权限"
         404 -> "路径不存在"
-        403 -> "服务器拒绝访问"
+        405 -> "服务器不允许该操作（405）"
         507 -> "服务器空间不足"
         else -> message ?: "HTTP $code"
     }

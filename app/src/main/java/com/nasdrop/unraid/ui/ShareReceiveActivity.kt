@@ -10,6 +10,7 @@ import com.nasdrop.unraid.data.Prefs
 import com.nasdrop.unraid.databinding.ActivityShareBinding
 import com.nasdrop.unraid.upload.UploadService
 import com.nasdrop.unraid.util.Ingest
+import com.nasdrop.unraid.util.UploadLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,6 +42,7 @@ class ShareReceiveActivity : AppCompatActivity() {
     private fun handle(intent: Intent?) {
         val config = Prefs.load(this)
         if (!config.configured) {
+            UploadLog.append(this, "收到分享，但尚未配置服务器")
             toast(getString(R.string.not_configured))
             startActivity(Intent(this, SettingsActivity::class.java))
             finish()
@@ -49,6 +51,10 @@ class ShareReceiveActivity : AppCompatActivity() {
 
         val uris = collectUris(intent)
         val text = intent?.getStringExtra(Intent.EXTRA_TEXT)
+        UploadLog.append(
+            this,
+            "收到分享 action=${intent?.action} uris=${uris.size} 有文本=${!text.isNullOrBlank()} 目标目录=[${config.uploadDir}]"
+        )
         if (uris.isEmpty() && text.isNullOrBlank()) {
             toast(getString(R.string.share_no_data))
             finish()
@@ -69,6 +75,10 @@ class ShareReceiveActivity : AppCompatActivity() {
                 }
             }
 
+            UploadLog.append(
+                this@ShareReceiveActivity,
+                "落盘完成，可上传 ${payloads.size} 个：" + payloads.joinToString { "${it.name}(${it.file.length()}B)" }
+            )
             if (payloads.isEmpty()) {
                 toast(getString(R.string.share_no_data))
                 finish()
@@ -82,7 +92,13 @@ class ShareReceiveActivity : AppCompatActivity() {
                     payloads.map { it.name },
                     config.uploadDir
                 )
+            }.onSuccess {
+                UploadLog.append(this@ShareReceiveActivity, "UploadService 已启动")
             }.onFailure {
+                UploadLog.append(
+                    this@ShareReceiveActivity,
+                    "UploadService 启动失败：${it.javaClass.simpleName} ${it.message}"
+                )
                 toast(getString(R.string.notif_upload_failed))
                 finish()
                 return@launch

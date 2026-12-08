@@ -52,6 +52,12 @@
     <string name="settings_insecure">允许自签名 / 无效证书</string>
     <string name="settings_insecure_helper">仅当你的 HTTPS 证书为自签名时开启；正式证书请保持关闭</string>
     <string name="settings_test">测试连接</string>
+    <string name="settings_test_write">测试写入权限</string>
+    <string name="settings_write_testing">正在测试写入…</string>
+    <string name="settings_write_ok">写入测试通过，可以向该目录上传</string>
+    <string name="settings_view_log">上传日志</string>
+    <string name="settings_no_log">暂无上传日志</string>
+    <string name="settings_log_cleared">日志已清空</string>
     <string name="settings_saved">已保存</string>
     <string name="settings_need_server">请先填写服务器地址</string>
     <string name="settings_testing">正在测试…</string>

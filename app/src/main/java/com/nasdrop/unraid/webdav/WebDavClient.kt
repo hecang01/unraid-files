@@ -90,7 +90,7 @@ class WebDavClient(
             .build()
         http.newCall(request).execute().use { response ->
             if (response.isSuccessful || response.code == 405) return
-            throw DavException(response.code, "创建目录失败（HTTP ${response.code}）")
+            throw DavException(response.code, "创建目录失败（HTTP ${response.code}）${errorDetail(response)}")
         }
     }
 
@@ -127,9 +127,15 @@ class WebDavClient(
             .build()
         http.newCall(request).execute().use { response ->
             if (response.isSuccessful) return
-            throw DavException(response.code, "上传失败（HTTP ${response.code}）")
+            throw DavException(response.code, "上传失败（HTTP ${response.code}）${errorDetail(response)}")
         }
     }
+
+    /** 把服务端返回的错误正文截一段带上，Alist 会在这里写明拒绝原因。 */
+    private fun errorDetail(response: Response): String = runCatching {
+        val body = response.body?.string()?.trim().orEmpty()
+        if (body.isEmpty()) "" else "：" + body.take(200).replace('\n', ' ')
+    }.getOrDefault("")
 
     /** 下载，调用方负责关闭 Response。 */
     fun open(path: String): Response {
@@ -181,7 +187,7 @@ class WebDavClient(
                 val original = chain.request()
                 val request = original.newBuilder()
                     .header("Authorization", Credentials.basic(username, password, Charsets.UTF_8))
-                    .header("User-Agent", "UnraidFiles/1.4.0 (Android)")
+                    .header("User-Agent", "UnraidFiles/1.4.1 (Android)")
                     .build()
                 chain.proceed(request)
             }

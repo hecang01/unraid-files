@@ -147,7 +147,11 @@ class SettingsActivity : AppCompatActivity() {
                         if (client.stat(partial) == null) client.mkcol(partial)
                     }
                     val probe = DavPath.join(targetDir, ".unraiddrop_write_test")
-                    client.put(probe, "ok".toRequestBody("text/plain".toMediaType()))
+                    // 与真实上传保持一致：严格 WAF 只放行表单类型
+                    client.put(
+                        probe,
+                        "ok".toRequestBody("application/x-www-form-urlencoded".toMediaType())
+                    )
                     runCatching { client.delete(probe) }
                 }
             }

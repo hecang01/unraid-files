@@ -88,4 +88,15 @@ object Prefs {
         if (current.uploadDir == dir) return
         save(context, current.copy(uploadDir = dir))
     }
+
+    /**
+     * 严格 WAF（如 Coraza/CRS 920420）会拒绝非表单类型的请求体，导致 WebDAV PUT 403。
+     * 一旦探测到，就长期改用表单类型发送，避免每次上传都先失败一轮。
+     */
+    fun forceFormContentType(context: Context): Boolean =
+        prefs(context).getBoolean("force_form_ct", false)
+
+    fun setForceFormContentType(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("force_form_ct", value).apply()
+    }
 }

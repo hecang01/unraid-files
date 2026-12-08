@@ -2,7 +2,7 @@ plugins {
     id("com.android.application")
 }
 
-val appVersionName = "1.4.3"
+val appVersionName = "1.4.4"
 
 android {
     namespace = "com.nasdrop.unraid"
@@ -13,7 +13,7 @@ android {
         applicationId = "com.nasdrop.unraid"
         minSdk = 26
         targetSdk = 37
-        versionCode = 9
+        versionCode = 10
         versionName = appVersionName
     }
 

@@ -24,7 +24,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
 import java.io.File
 import java.text.SimpleDateFormat
@@ -109,7 +108,7 @@ class UploadService : Service() {
                     notify(index, paths.size, wanted, 0, file.length(), true)
                     val finalName = resolveName(client, targetDir, wanted)
                     val remotePath = DavPath.join(targetDir, finalName)
-                    putWithFallback(client, remotePath, file, finalName, index, paths.size)
+                    putOnce(client, remotePath, file, finalName, index, paths.size)
                     success++
                     file.delete()
                     UploadLog.append(this, "[$index] 上传成功 → $remotePath")
@@ -155,11 +154,11 @@ class UploadService : Service() {
     }
 
     /**
-     * 严格 WAF（Coraza / OWASP CRS 920420）只放行表单类型的请求体，
-     * 其余 Content-Type（含 application/octet-stream）一律 403。
-     * 首次遇到时用表单类型重试，成功后记住该结论，后续上传不再多失败一轮。
+     * 上传按扩展名发送真实 Content-Type。
+     * 若前置 WAF 启用了严格的请求体类型校验（Coraza / OWASP CRS 920420），这类请求会被 403；
+     * 那属于服务器配置问题，应在 WAF 侧对 /dav 放行，而不是在客户端伪装类型。
      */
-    private fun putWithFallback(
+    private fun putOnce(
         client: WebDavClient,
         remotePath: String,
         file: File,
@@ -167,33 +166,9 @@ class UploadService : Service() {
         index: Int,
         total: Int
     ) {
-        val useForm = Prefs.forceFormContentType(this)
-        val first = if (useForm) FORM_CONTENT_TYPE else Mime.of(displayName).toMediaType()
-        try {
-            putOnce(client, remotePath, file, displayName, index, total, first)
-            return
-        } catch (e: DavException) {
-            if (useForm || e.code != 403) throw e
-        }
-
-        UploadLog.append(this, "首次 PUT 返回 403，改用表单 Content-Type 重试（严格 WAF 兼容）")
-        putOnce(client, remotePath, file, displayName, index, total, FORM_CONTENT_TYPE)
-        Prefs.setForceFormContentType(this, true)
-        UploadLog.append(this, "兼容模式已启用，后续上传直接使用表单 Content-Type")
-    }
-
-    private fun putOnce(
-        client: WebDavClient,
-        remotePath: String,
-        file: File,
-        displayName: String,
-        index: Int,
-        total: Int,
-        contentType: MediaType
-    ) {
         client.put(
             remotePath,
-            ProgressRequestBody(file, contentType) { sent, size ->
+            ProgressRequestBody(file, Mime.of(displayName).toMediaType()) { sent, size ->
                 notify(index, total, displayName, sent, size, false)
             }
         )
@@ -249,7 +224,6 @@ class UploadService : Service() {
 
     companion object {
         private const val TAG = "UploadService"
-        private val FORM_CONTENT_TYPE = "application/x-www-form-urlencoded".toMediaType()
         private const val EXTRA_PATHS = "paths"
         private const val EXTRA_NAMES = "names"
         private const val EXTRA_DIR = "dir"

@@ -144,7 +144,8 @@ class WebDavClient(
             val title = Regex("<title[^>]*>(.*?)</title>", RegexOption.DOT_MATCHES_ALL)
                 .find(body)?.groupValues?.getOrNull(1)?.trim()?.replace(Regex("\\s+"), " ")
             val hint = if (title.isNullOrEmpty()) "HTML 错误页" else "HTML 错误页：$title"
-            return "：$hint。该请求已通过身份认证，说明是该路径背后的存储拒绝了写入（只读挂载 / 网盘无写权限 / WebDAV 策略为「重定向」）"
+            return "：$hint。可能是前置 WAF 拦下了上传（如 OWASP CRS 920420 只放行表单类型），" +
+                "或该路径背后的存储拒绝写入（只读挂载 / 网盘无写权限 / WebDAV 策略为「重定向」）"
         }
         "：" + body.take(200).replace('\n', ' ')
     }.getOrDefault("")
@@ -199,7 +200,7 @@ class WebDavClient(
                 val original = chain.request()
                 val request = original.newBuilder()
                     .header("Authorization", Credentials.basic(username, password, Charsets.UTF_8))
-                    .header("User-Agent", "UnraidFiles/1.4.3 (Android)")
+                    .header("User-Agent", "UnraidFiles/1.4.4 (Android)")
                     .build()
                 chain.proceed(request)
             }

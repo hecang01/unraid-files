@@ -13,6 +13,7 @@ import java.util.Locale
 object UploadLog {
 
     private const val FILE_NAME = "upload.log"
+    private const val CRASH_NAME = "crash.log"
     private const val MAX_BYTES = 256 * 1024L
     private val FORMAT = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
 
@@ -30,7 +31,34 @@ object UploadLog {
         File(context.filesDir, FILE_NAME).takeIf { it.exists() }?.readText(Charsets.UTF_8).orEmpty()
     }.getOrDefault("")
 
+    @Synchronized
+    fun appendCrash(context: Context, trace: String) {
+        runCatching {
+            val file = File(context.filesDir, CRASH_NAME)
+            if (file.exists() && file.length() > MAX_BYTES) file.delete()
+            file.appendText(
+                FORMAT.format(Date()) + "  崩溃\n" + trace.take(8000) + "\n\n",
+                Charsets.UTF_8
+            )
+        }
+    }
+
+    fun readCrash(context: Context): String = runCatching {
+        File(context.filesDir, CRASH_NAME).takeIf { it.exists() }?.readText(Charsets.UTF_8).orEmpty()
+    }.getOrDefault("")
+
+    /** 崩溃与上传日志合并展示，方便一次性复制。 */
+    fun readAll(context: Context): String = buildString {
+        val crash = readCrash(context)
+        if (crash.isNotBlank()) append("===== 崩溃 =====\n").append(crash).append('\n')
+        val upload = read(context)
+        if (upload.isNotBlank()) append("===== 上传 =====\n").append(upload)
+    }
+
     fun clear(context: Context) {
-        runCatching { File(context.filesDir, FILE_NAME).delete() }
+        runCatching {
+            File(context.filesDir, FILE_NAME).delete()
+            File(context.filesDir, CRASH_NAME).delete()
+        }
     }
 }

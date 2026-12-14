@@ -103,6 +103,7 @@ curl -u 用户名:密码 -X PROPFIND -H "Depth: 1" https://你的域名/dav/unra
 
 ### 变更记录
 
+- **1.4.5**：修复左上角返回无响应、点「根目录」闪退——改为自行驱动 Toolbar（图标 + 点击 + 菜单），不再依赖 ActionBar 的 home 分发与 `invalidateOptionsMenu`；图标统一为同一套 Material 实心风格与单一着色规则；设置新增「关于」显示版本号与仓库地址；「上传日志」升级为「运行日志」，同时收录崩溃堆栈。
 - **1.4.4**：WAF 侧放行后回退 1.4.3 的兼容逻辑——上传恢复发送扩展名对应的真实 Content-Type，不再伪装表单类型。
 - **1.4.3**：修复前置 WAF 导致的上传 403——Coraza/CRS 规则 920420 只放行表单类型请求体，WebDAV PUT 带 `application/octet-stream`、无 Content-Type 或具体文件 MIME 都会被拦。App 首次遇到 403 自动改用表单类型重试并记住结论，后续上传直接走兼容模式。
 - **1.4.2**：HTML 错误页只提取标题并给出存储侧提示；上传按扩展名带 Content-Type。
@@ -137,6 +138,7 @@ echo "sdk.dir=/path/to/android-sdk" > local.properties
 | 上传 413 | 反代 `client_max_body_size` 太小 | 见第二节第 2 步 |
 | 提示「已开始上传」但目录里没有文件 | 读取权限正常≠写入权限正常；Alist 存储被设为只读，或账号对该目录无上传权限 | 设置页点「测试写入权限」，失败会直接显示 HTTP 错误；再点「上传日志」看完整链路 |
 | 上传返回 403，且响应是 HTML 错误页 | 前置 WAF（如 Lucky + Coraza / OWASP CRS 920420）拦截非表单类型的请求体。判断方法：`curl -X PUT -H "Content-Type: application/octet-stream" --data x https://域名/dav/` 得 403，而 `-H "Content-Type: application/x-www-form-urlencoded"` 得 401 | 在 WAF 里对 `/dav` 放行：`SecRule REQUEST_URI "@beginsWith /dav/" "id:9000101,phase:1,pass,nolog,ctl:ruleRemoveById=920420"`，再加一条 `ctl:requestBodyAccess=Off` 避免二进制内容被 SQLi 规则误报。App 不伪装 Content-Type，必须服务端放行 |
+| 界面操作闪退 | 已修复于 1.4.5（工具栏 home 分发与菜单重建） | 若仍出现：设置 →「运行日志」最上方的「崩溃」段即完整堆栈 |
 | 上传卡在末尾 | 反代缓冲/超时 | 加 `proxy_request_buffering off` 与长超时 |
 | 目录列表为空但 Web 端有文件 | Alist 存储的「WebDAV 策略」为「重定向」 | 改为「本机代理」 |
 | 证书校验失败 | 自签名证书 | 设置里开启「允许自签名证书」 |

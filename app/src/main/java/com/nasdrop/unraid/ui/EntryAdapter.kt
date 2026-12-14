@@ -99,7 +99,7 @@ class EntryAdapter(
             binding.name.text = item.name
             binding.subtitle.text = Fmt.subtitle(item.isDirectory, item.size, item.lastModified)
             binding.icon.setImageResource(if (item.isDirectory) R.drawable.ic_folder else R.drawable.ic_file)
-            binding.icon.alpha = if (item.isDirectory) 1f else 0.7f
+            binding.icon.alpha = 1f
 
             binding.root.setBackgroundColor(if (selected) selectionColor else Color.TRANSPARENT)
             binding.check.isVisible = selected

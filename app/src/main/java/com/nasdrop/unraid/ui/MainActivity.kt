@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.Menu
 import android.view.MenuItem
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -44,6 +43,7 @@ class MainActivity : AppCompatActivity() {
 
     private var currentPath: String = ""
     private var firstResume = true
+    private var menuMode: Boolean? = null
 
     private val pickFiles =
         registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -57,8 +57,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        setSupportActionBar(binding.toolbar)
         Insets.applySystemBars(binding.root)
+
+        // 直接驱动 Toolbar：不再走 ActionBar 的 home 分发（它曾导致左上角返回点击无响应）
+        binding.toolbar.setOnMenuItemClickListener { onOptionsItemSelected(it) }
+        binding.toolbar.setNavigationOnClickListener { handleUp() }
 
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
@@ -69,13 +72,7 @@ class MainActivity : AppCompatActivity() {
         // 启动默认落在「默认转发保存目录」，根目录由工具栏按钮进入
         currentPath = DavPath.join(Prefs.load(this).uploadDir)
 
-        onBackPressedDispatcher.addCallback(this) {
-            when {
-                adapter.inSelectionMode -> exitSelection()
-                currentPath.isNotEmpty() -> navigate(DavPath.parent(currentPath))
-                else -> finish()
-            }
-        }
+        onBackPressedDispatcher.addCallback(this) { handleUp() }
 
         askNotificationPermission()
         ensureInitialDirectory()
@@ -118,23 +115,26 @@ class MainActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------------ 菜单
 
-    override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menuInflater.inflate(
-            if (adapter.inSelectionMode) R.menu.menu_selection else R.menu.menu_main,
-            menu
-        )
-        return true
-    }
-
-    override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        if (adapter.inSelectionMode) {
+    /** 菜单结构只在「浏览 ↔ 多选」切换时重建，避免每次刷新都动菜单。 */
+    private fun syncMenu() {
+        val selecting = adapter.inSelectionMode
+        if (menuMode != selecting) {
+            menuMode = selecting
+            val menu = binding.toolbar.menu
+            menu.clear()
+            menuInflater.inflate(
+                if (selecting) R.menu.menu_selection else R.menu.menu_main,
+                menu
+            )
+        }
+        if (selecting) {
             val count = adapter.selectedCount
+            val menu = binding.toolbar.menu
             menu.findItem(R.id.action_rename_selected)?.isEnabled = count == 1
             menu.findItem(R.id.action_forward_selected)?.isEnabled = count > 0
             menu.findItem(R.id.action_delete_selected)?.isEnabled = count > 0
             menu.findItem(R.id.action_download_selected)?.isEnabled = count > 0
         }
-        return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean = when (item.itemId) {
@@ -185,46 +185,45 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onSupportNavigateUp(): Boolean {
-        if (adapter.inSelectionMode) {
-            exitSelection()
-            return true
-        }
-        if (currentPath.isNotEmpty()) {
-            navigate(DavPath.parent(currentPath))
-            return true
-        }
-        return super.onSupportNavigateUp()
+        handleUp()
+        return true
     }
 
     // ------------------------------------------------------------------ 浏览
 
+    /** 左上角返回 / 关闭，以及系统返回键的统一入口。 */
+    private fun handleUp() {
+        when {
+            adapter.inSelectionMode -> exitSelection()
+            currentPath.isNotEmpty() -> navigate(DavPath.parent(currentPath))
+            else -> finish()
+        }
+    }
+
     private fun navigate(path: String) {
         adapter.clearSelection()
         currentPath = DavPath.join(path)
-        updateChrome()
         reload()
     }
 
     private fun updateChrome() {
         val selecting = adapter.inSelectionMode
+        val showUp = selecting || currentPath.isNotEmpty()
 
-        binding.toolbar.subtitle = DavPath.display(currentPath)
-        supportActionBar?.title =
+        binding.toolbar.title =
             if (selecting) getString(R.string.selected_count, adapter.selectedCount)
             else getString(R.string.app_name)
+        binding.toolbar.subtitle = DavPath.display(currentPath)
 
-        // 多选时左上角是关闭，浏览时是返回，根目录时隐藏
-        binding.toolbar.setNavigationIcon(
-            when {
-                selecting -> R.drawable.ic_close
-                currentPath.isNotEmpty() -> R.drawable.ic_back
-                else -> 0
-            }
-        )
+        when {
+            selecting -> binding.toolbar.setNavigationIcon(R.drawable.ic_close)
+            showUp -> binding.toolbar.setNavigationIcon(R.drawable.ic_back)
+            else -> binding.toolbar.navigationIcon = null
+        }
 
         binding.fab.isVisible = !selecting
         binding.fabNewFolder.isVisible = !selecting
-        invalidateOptionsMenu()
+        syncMenu()
     }
 
     private fun exitSelection() {

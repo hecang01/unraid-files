@@ -1,12 +1,15 @@
 package com.nasdrop.unraid.ui
 
+import android.content.Intent
 import android.graphics.Typeface
+import android.net.Uri
 import android.os.Bundle
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.nasdrop.unraid.R
@@ -47,7 +50,8 @@ class SettingsActivity : AppCompatActivity() {
         binding.save.setOnClickListener { save() }
         binding.test.setOnClickListener { testConnection() }
         binding.testWrite.setOnClickListener { testWrite() }
-        binding.viewLog.setOnClickListener { showUploadLog() }
+        binding.viewLog.setOnClickListener { showRunLog() }
+        binding.about.setOnClickListener { showAbout() }
         binding.pickDir.setOnClickListener {
             if (Prefs.load(this).configured) {
                 FolderPickerDialog(this, binding.uploadDir.text?.toString().orEmpty()) { picked ->
@@ -161,15 +165,15 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun showUploadLog() {
-        val log = UploadLog.read(this)
+    private fun showRunLog() {
+        val log = UploadLog.readAll(this)
         if (log.isBlank()) {
             Toast.makeText(this, R.string.settings_no_log, Toast.LENGTH_SHORT).show()
             return
         }
         val padding = (20 * resources.displayMetrics.density).toInt()
         val content = TextView(this).apply {
-            text = log.takeLast(8000)
+            text = log.takeLast(12000)
             setTextIsSelectable(true)
             typeface = Typeface.MONOSPACE
             textSize = 11f
@@ -185,5 +189,25 @@ class SettingsActivity : AppCompatActivity() {
                 Toast.makeText(this, R.string.settings_log_cleared, Toast.LENGTH_SHORT).show()
             }
             .show()
+    }
+
+    private fun showAbout() {
+        val info = runCatching { packageManager.getPackageInfo(packageName, 0) }.getOrNull()
+        val versionName = info?.versionName ?: "-"
+        val versionCode = info?.let { PackageInfoCompat.getLongVersionCode(it) } ?: 0L
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.settings_about)
+            .setMessage(getString(R.string.about_message, versionName, versionCode, packageName))
+            .setPositiveButton(R.string.action_ok, null)
+            .setNeutralButton(R.string.about_open_repo) { _, _ ->
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL)))
+                }
+            }
+            .show()
+    }
+
+    private companion object {
+        const val REPO_URL = "https://github.com/hecang01/unraid-files"
     }
 }

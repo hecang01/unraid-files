@@ -176,6 +176,14 @@
                         android:layout_weight="1"
                         android:text="@string/settings_view_log" />
                 </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/about"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/settings_about" />
             </LinearLayout>
         </ScrollView>
 

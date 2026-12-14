@@ -1,7 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="brand">#3D7EFF</color>
-    <color name="brand_dark">#2A5FD0</color>
+    <!-- 品牌色：Unraid 橙 -->
+    <color name="brand">#F15A24</color>
+    <color name="brand_dark">#C7431A</color>
+    <color name="on_brand">#FFFFFF</color>
+    <color name="brand_container">#FFDBCB</color>
+    <color name="on_brand_container">#3A1100</color>
+
+    <color name="secondary">#6F5B4E</color>
+    <color name="on_secondary">#FFFFFF</color>
+    <color name="secondary_container">#F3E3D7</color>
+    <color name="on_secondary_container">#2A1A10</color>
+
+    <color name="tertiary">#4E6B5C</color>
+    <color name="on_tertiary">#FFFFFF</color>
+    <color name="tertiary_container">#CFE9DA</color>
+    <color name="on_tertiary_container">#0B2117</color>
+
+    <color name="surface">#FDF8F5</color>
+    <color name="on_surface">#1F1B18</color>
+    <color name="surface_variant">#EDE0D8</color>
+    <color name="on_surface_variant">#52443C</color>
+    <color name="outline">#85736A</color>
+    <color name="outline_variant">#D7C6BC</color>
+    <color name="surface_container_lowest">#FFFFFF</color>
+    <color name="surface_container_low">#FBF4F0</color>
+    <color name="surface_container">#F6EDE8</color>
+    <color name="surface_container_high">#F1E7E1</color>
+    <color name="surface_container_highest">#EBE0D9</color>
+
+    <!-- 右下角两个按钮：同一橙底白图标，仅尺寸区分主次 -->
+    <color name="fab_background">#F15A24</color>
+    <color name="fab_icon">#FFFFFF</color>
+
     <color name="ic_launcher_background">#000000</color>
     <color name="scrim">#66000000</color>
 </resources>

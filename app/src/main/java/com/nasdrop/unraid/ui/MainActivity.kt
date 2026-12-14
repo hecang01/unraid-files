@@ -17,6 +17,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.DividerItemDecoration
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
@@ -64,6 +65,12 @@ class MainActivity : AppCompatActivity() {
         binding.toolbar.setNavigationOnClickListener { handleUp() }
 
         binding.list.layoutManager = LinearLayoutManager(this)
+        // 甲：单线分隔，左侧让出图标列宽
+        binding.list.addItemDecoration(
+            DividerItemDecoration(this, DividerItemDecoration.VERTICAL).apply {
+                ContextCompat.getDrawable(this@MainActivity, R.drawable.divider_list)?.let(::setDrawable)
+            }
+        )
         binding.list.adapter = adapter
         binding.refresh.setOnRefreshListener { reload() }
         binding.fab.setOnClickListener { pickFiles.launch(arrayOf("*/*")) }

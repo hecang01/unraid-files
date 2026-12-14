@@ -10,7 +10,7 @@
 
     <item
         android:id="@+id/action_default_dir"
-        android:icon="@drawable/ic_inbox"
+        android:icon="@drawable/ic_pin"
         android:title="@string/action_default_dir"
         app:showAsAction="ifRoom" />
 

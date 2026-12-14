@@ -8,6 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -17,32 +18,55 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-      # 注意：SDK 里平台的实际包名是 platforms;android-37.0，逐级回退以免包名变动导致失败
-      - name: Install platform 37 and build-tools
+      # ubuntu-latest 自带 Android SDK 与 sdkmanager，不再依赖 setup-android，
+      # 平台包名按仓库实际清单解析（本地确认是 platforms;android-37.0）。
+      - name: Install Android SDK packages
         run: |
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-<unset>}  ANDROID_HOME=${ANDROID_HOME:-<unset>}"
+          sdkmanager --version || true
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager "platform-tools" "build-tools;37.0.0"
-          sdkmanager "platforms;android-37.0" || sdkmanager "platforms;android-37"
+
+          SDKMANAGER_ARGS=""
+          PLATFORM=$(sdkmanager --list 2>/dev/null \
+            | awk -F'|' '/^ *platforms;android-37/ { gsub(/ /,"",$1); print $1 }' \
+            | sort -u | tail -1)
+          if [ -z "$PLATFORM" ]; then PLATFORM="platforms;android-37.0"; fi
+          echo "platform package => $PLATFORM"
+          SDKMANAGER_ARGS="$SDKMANAGER_ARGS $PLATFORM"
+
+          BUILD_TOOLS=$(sdkmanager --list 2>/dev/null \
+            | awk -F'|' '/^ *build-tools;37\./ { gsub(/ /,"",$1); print $1 }' \
+            | sort -u | tail -1)
+          if [ -z "$BUILD_TOOLS" ]; then BUILD_TOOLS="build-tools;37.0.0"; fi
+          echo "build-tools package => $BUILD_TOOLS"
+          SDKMANAGER_ARGS="$SDKMANAGER_ARGS $BUILD_TOOLS"
+
+          sdkmanager "platform-tools" $SDKMANAGER_ARGS
+          sdkmanager --list_installed | head -20 || true
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
 
       - name: Build release APK
-        run: ./gradlew :app:assembleRelease --no-daemon
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
+      # 版本号从 build.gradle.kts 读，避免每次发版都改 workflow
       - name: Collect APK
         run: |
           mkdir -p out
-          cp app/build/outputs/apk/release/app-release.apk out/unraid-files-1.4.6.apk
+          VERSION=$(grep -oP 'appVersionName = "\K[^"]+' app/build.gradle.kts)
+          echo "version => $VERSION"
+          cp app/build/outputs/apk/release/app-release.apk "out/unraid-files-${VERSION}.apk"
+          ls -lh out
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: unraid-files-apk
-          path: out/unraid-files-1.4.6.apk
+          path: out/*.apk

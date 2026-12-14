@@ -3,7 +3,11 @@ name: Build APK
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -79,3 +83,16 @@ jobs:
         with:
           name: unraid-files-apk
           path: out/*.apk
+
+      # 打 tag（v*）时自动发布 Release 并附上 APK，使用内置 GITHUB_TOKEN
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Unraid Files ${{ github.ref_name }}
+          body: |
+            安装：下载下方 `unraid-files-*.apk`，在 Android 8.0+ 设备上覆盖安装。
+
+            该产物由 GitHub Actions 在干净环境（JDK 17 + Android SDK）构建，与本地构建同源同版本。
+          files: out/*.apk
+          fail_on_unmatched_files: true

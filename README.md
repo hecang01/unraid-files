@@ -106,6 +106,12 @@ curl -u 用户名:密码 -X PROPFIND -H "Depth: 1" https://你的域名/dav/unra
 每次 push 到 `main` 由 GitHub Actions 在干净环境构建：JDK 17 → Android SDK → 单元测试 → `assembleRelease` → 上传产物 `unraid-files-apk`。
 注意 runner 镜像里 `ANDROID_SDK_ROOT` 存在但 `sdkmanager` 不一定在 PATH（报 `command not found`、exit 127），workflow 按「绝对路径探测 → 现场装 cmdline-tools → AGP 自动下载」三级兜底，勿再依赖 `setup-android`。
 
+### 发版流程
+
+1. 改 `app/build.gradle.kts` 的 `appVersionName` 与 `versionCode`（后者必须递增，否则无法覆盖安装）
+2. 提交后打 tag：`git tag -a v1.4.7 -m "..." && git push origin v1.4.7`
+3. GitHub Actions 自动构建，并用内置 `GITHUB_TOKEN`（`permissions: contents: write`）创建 Release，附上 `unraid-files-<版本>.apk`；产物文件名由 `appVersionName` 自动决定，不用手改 workflow
+
 ### 变更记录
 
 - **1.4.6**：界面按「直角紧凑」重做（行高 56dp、图标 20dp、字号 14/11sp、单线分隔、工具栏 16/11sp）；右下角两个按钮统一为 **44dp 同款同尺寸**（橙底白图标、方角、无阴影）；「默认转发目录」图标改为**图钉**；主题铺满 M3 语义色（品牌橙 #F15A24）并补齐整套暗色配色，修复未定义角色落回基线紫造成的「蓝图标灰底 / 深紫图标紫底」。
